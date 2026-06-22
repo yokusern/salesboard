@@ -19,6 +19,7 @@ export default function MainPage() {
   const [filter, setFilter] = useState<Platform | 'all'>('all')
   const [showForm, setShowForm] = useState(false)
   const [editTarget, setEditTarget] = useState<Lead | null>(null)
+  const [saveError, setSaveError] = useState('')
 
   useEffect(() => {
     if (!loading && !user) router.push('/auth')
@@ -47,23 +48,36 @@ export default function MainPage() {
 
   const handleSave = async (data: Omit<Lead, 'id' | 'createdAt' | 'updatedAt'>) => {
     if (!user) return
-    if (editTarget) {
-      await updateDoc(doc(db, 'sb_users', user.uid, 'leads', editTarget.id), { ...data, updatedAt: serverTimestamp() })
-    } else {
-      await addDoc(collection(db, 'sb_users', user.uid, 'leads'), { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    setSaveError('')
+    try {
+      if (editTarget) {
+        await updateDoc(doc(db, 'sb_users', user.uid, 'leads', editTarget.id), { ...data, updatedAt: serverTimestamp() })
+      } else {
+        await addDoc(collection(db, 'sb_users', user.uid, 'leads'), { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+      }
+      setShowForm(false)
+      setEditTarget(null)
+    } catch {
+      setSaveError('保存に失敗しました。再試行してください。')
     }
-    setShowForm(false)
-    setEditTarget(null)
   }
 
   const handleStatusChange = async (id: string, status: Status) => {
     if (!user) return
-    await updateDoc(doc(db, 'sb_users', user.uid, 'leads', id), { status, updatedAt: serverTimestamp() })
+    try {
+      await updateDoc(doc(db, 'sb_users', user.uid, 'leads', id), { status, updatedAt: serverTimestamp() })
+    } catch {
+      console.error('Status update failed')
+    }
   }
 
   const handleDelete = async (id: string) => {
     if (!user || !confirm('削除しますか？')) return
-    await deleteDoc(doc(db, 'sb_users', user.uid, 'leads', id))
+    try {
+      await deleteDoc(doc(db, 'sb_users', user.uid, 'leads', id))
+    } catch {
+      alert('削除に失敗しました')
+    }
   }
 
   const handleEdit = (lead: Lead) => {
@@ -73,7 +87,13 @@ export default function MainPage() {
 
   const filtered = filter === 'all' ? leads : leads.filter((l) => l.platform === filter)
 
-  if (loading || !user) return null
+  if (loading) return (
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#09090b' }}>
+      <div style={{ width: 28, height: 28, border: '2px solid #27272a', borderTop: '2px solid #f97316', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+    </div>
+  )
+  if (!user) return null
 
   return (
     <>
@@ -154,11 +174,17 @@ export default function MainPage() {
         </div>
       </main>
 
+      {saveError && (
+        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: '#7f1d1d', color: '#fca5a5', padding: '10px 20px', borderRadius: 8, fontSize: 13, zIndex: 100 }}>
+          {saveError}
+        </div>
+      )}
+
       {showForm && (
         <LeadForm
           initial={editTarget}
           onSave={handleSave}
-          onClose={() => { setShowForm(false); setEditTarget(null) }}
+          onClose={() => { setShowForm(false); setEditTarget(null); setSaveError('') }}
         />
       )}
     </>
